@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Brankas NIM • Koleksi Film &amp; Anime Pribadi</title>
+  <title>1601625286 • Koleksi Film &amp; Anime Pribadi</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script>
@@ -81,7 +81,7 @@
         </div>
         <span id="lockNimBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-zinc-800/90 text-indigo-300 border border-indigo-500/30 mb-3">
           <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-          <span id="lockSiteLabel">NIM Anda</span>
+          <span id="lockSiteLabel">1601625286</span>
         </span>
         <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Brankas Video Pribadi</h1>
         <p class="text-sm text-zinc-400 mt-1.5">Masukkan ID &amp; Password untuk membuka koleksi film dan anime YouTube Anda.</p>
@@ -96,7 +96,7 @@
               id="loginId"
               type="text"
               autocomplete="username"
-              placeholder="Contoh: admin atau NIM Anda"
+              placeholder="Masukkan ID Pengguna"
               required
               class="w-full bg-zinc-900/90 border border-zinc-700/80 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
             />
@@ -140,14 +140,8 @@
         </button>
       </form>
 
-      <div id="defaultCredHint" class="mt-6 pt-5 border-t border-zinc-800/80 text-center">
-        <p class="text-xs text-zinc-400">
-          Kunci awal untuk mencoba:
-          <span class="font-mono text-zinc-200 bg-zinc-800 px-1.5 py-0.5 rounded">admin</span>
-          /
-          <span class="font-mono text-zinc-200 bg-zinc-800 px-1.5 py-0.5 rounded">1234</span>
-        </p>
-        <p class="text-[11px] text-zinc-500 mt-1.5">Setelah masuk, buka <strong class="text-zinc-300">Pengaturan</strong> untuk mengganti nama NIM, ID, dan password.</p>
+      <div class="mt-6 pt-5 border-t border-zinc-800/80 text-center">
+        <p class="text-[11px] text-zinc-500">Gunakan ID &amp; password Anda. Pengaturan bisa diubah kapan saja setelah masuk.</p>
       </div>
     </div>
   </section>
@@ -162,7 +156,7 @@
             <i data-lucide="clapperboard" class="w-4 h-4 text-white"></i>
           </div>
           <div class="min-w-0">
-            <h1 id="headerSiteTitle" class="text-sm sm:text-base font-bold text-white truncate">NIM Anda</h1>
+            <h1 id="headerSiteTitle" class="text-sm sm:text-base font-bold text-white truncate">1601625286</h1>
             <p class="text-[11px] text-zinc-400 truncate hidden sm:block" id="headerAccountNote">Koleksi Pribadi YouTube</p>
           </div>
         </div>
@@ -535,14 +529,14 @@
   <script>
     (function () {
       const STORAGE_KEY_ITEMS = 'brankas_nim_videos_v1';
-      const STORAGE_KEY_CONFIG = 'brankas_nim_config_v1';
+      const STORAGE_KEY_CONFIG = 'brankas_nim_config_v2';
       const STORAGE_KEY_SESSION = 'brankas_nim_unlocked_v1';
 
       const DEFAULT_CONFIG = {
-        nim: 'NIM Anda',
+        nim: '1601625286',
         accountNote: 'Akun YouTube Pribadi',
-        userId: 'admin',
-        passwordHash: '', // will be computed for '1234'
+        userId: '1601625286',
+        passwordHash: 'h_ca2ffa99',
         bannerDismissed: false
       };
 
@@ -598,7 +592,7 @@
         return 'h_' + (h >>> 0).toString(16);
       }
 
-      DEFAULT_CONFIG.passwordHash = simpleHash('1234');
+      // Default passwordHash sudah disimpan dalam bentuk hash di DEFAULT_CONFIG
 
       // Safe storage wrappers
       function safeGet(store, key) {
@@ -749,15 +743,14 @@
       }
 
       function applyBranding() {
-        const titleText = config.nim && config.nim.trim() ? config.nim.trim() : 'NIM Anda';
+        const titleText = config.nim && config.nim.trim() ? config.nim.trim() : '1601625286';
         document.title = `${titleText} • Koleksi Film & Anime Pribadi`;
         document.getElementById('lockSiteLabel').textContent = titleText;
         document.getElementById('headerSiteTitle').textContent = titleText;
         document.getElementById('headerAccountNote').textContent = config.accountNote || 'Koleksi Pribadi YouTube';
         document.getElementById('footerBrand').textContent = `${titleText} • Tersimpan lokal di browser ini`;
 
-        const isDefaultCred = config.userId === 'admin' && config.passwordHash === simpleHash('1234');
-        document.getElementById('defaultCredHint').classList.toggle('hidden', !isDefaultCred);
+        // Hint kredensial default dihapus demi privasi
         document.getElementById('infoBanner').classList.toggle('hidden', Boolean(config.bannerDismissed));
       }
 
