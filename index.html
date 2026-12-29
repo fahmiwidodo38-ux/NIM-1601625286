@@ -164,6 +164,15 @@
         <div class="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            id="cloudStatusBtn"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-[11px] font-medium text-zinc-400 hover:text-zinc-200 transition"
+            title="Status sinkronisasi database cloud (klik untuk tarik data terbaru)"
+          >
+            <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+            <span id="cloudStatusText" class="hidden sm:inline">Lokal</span>
+          </button>
+          <button
+            type="button"
             id="openAddModalBtn"
             class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs sm:text-sm font-medium transition shadow-md shadow-indigo-500/20"
           >
@@ -488,6 +497,34 @@
         </form>
 
         <div class="pt-5 border-t border-zinc-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-indigo-300">Database Cloud Gratis (Firebase)</h3>
+            <span id="settingsCloudBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700">Belum terhubung</span>
+          </div>
+          <p class="text-xs text-zinc-400 leading-relaxed">Tempel URL <strong>Firebase Realtime Database</strong> agar daftar film &amp; anime otomatis sama di laptop dan HP.</p>
+          <div>
+            <label for="setFirebaseUrl" class="block text-xs font-medium text-zinc-300 mb-1.5">URL Database Firebase</label>
+            <input
+              id="setFirebaseUrl"
+              type="url"
+              placeholder="https://nama-project-default-rtdb.asia-southeast1.firebasedatabase.app"
+              class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" id="pushCloudBtn" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-medium transition">
+              <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+              <span>Kirim ke Cloud</span>
+            </button>
+            <button type="button" id="pullCloudBtn" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-medium transition border border-zinc-700">
+              <i data-lucide="cloud-download" class="w-4 h-4"></i>
+              <span>Tarik dari Cloud</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-zinc-500 leading-relaxed">Setelah URL disimpan, setiap perubahan (tambah/edit/hapus) akan otomatis tersinkron ke cloud. Pastikan juga menempel URL yang sama di HP kamu.</p>
+        </div>
+
+        <div class="pt-5 border-t border-zinc-800 space-y-3">
           <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Backup &amp; Pulihkan Koleksi</h3>
           <p class="text-xs text-zinc-400">Simpan seluruh daftar link ke file JSON agar mudah dipindahkan ke laptop atau HP lain.</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -537,7 +574,8 @@
         accountNote: 'Akun YouTube Pribadi',
         userId: '1601625286',
         passwordHash: 'h_ca2ffa99',
-        bannerDismissed: false
+        bannerDismissed: false,
+        firebaseUrl: ''
       };
 
       const STARTER_ITEMS = [
@@ -643,8 +681,107 @@
         }
       }
 
-      function saveItems() {
+      function normalizeFirebaseUrl(url) {
+        return String(url || '').trim().replace(/\/+$/, '');
+      }
+
+      function getCloudEndpoint() {
+        const base = normalizeFirebaseUrl(config.firebaseUrl);
+        if (!base || !/^https:\/\//i.test(base)) return '';
+        const safeKey = String(config.nim || 'koleksi').replace(/[^a-zA-Z0-9_-]/g, '_');
+        return `${base}/brankas_${safeKey}/videos.json`;
+      }
+
+      function setCloudStatus(state, label) {
+        const dot = document.getElementById('cloudStatusDot');
+        const txt = document.getElementById('cloudStatusText');
+        const badge = document.getElementById('settingsCloudBadge');
+        if (!dot || !txt) return;
+        const map = {
+          off: { dot: 'bg-zinc-500', text: 'Lokal', badge: 'bg-zinc-800 text-zinc-400 border-zinc-700', badgeText: 'Belum terhubung' },
+          syncing: { dot: 'bg-amber-400 animate-pulse', text: 'Menyinkron...', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30', badgeText: 'Menyinkron...' },
+          ok: { dot: 'bg-emerald-400', text: 'Cloud Aktif', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', badgeText: 'Terhubung' },
+          err: { dot: 'bg-rose-400', text: 'Gagal Sync', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30', badgeText: 'Gagal terhubung' }
+        };
+        const s = map[state] || map.off;
+        dot.className = 'w-2 h-2 rounded-full ' + s.dot;
+        txt.textContent = label || s.text;
+        if (badge) {
+          badge.className = 'text-[11px] px-2 py-0.5 rounded-full border ' + s.badge;
+          badge.textContent = s.badgeText;
+        }
+      }
+
+      let pushTimer = null;
+      async function pushToCloud(silent = true) {
+        const endpoint = getCloudEndpoint();
+        if (!endpoint) {
+          setCloudStatus('off');
+          if (!silent) showToast('Isi URL Firebase dulu di Pengaturan.', 'error');
+          return false;
+        }
+        setCloudStatus('syncing');
+        try {
+          const res = await fetch(endpoint, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(items)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          setCloudStatus('ok');
+          if (!silent) showToast('Koleksi berhasil dikirim ke cloud!', 'success');
+          return true;
+        } catch (err) {
+          setCloudStatus('err');
+          if (!silent) showToast('Gagal kirim ke Firebase. Cek URL & aturan database.', 'error');
+          return false;
+        }
+      }
+
+      async function pullFromCloud(silent = true) {
+        const endpoint = getCloudEndpoint();
+        if (!endpoint) {
+          setCloudStatus('off');
+          if (!silent) showToast('Isi URL Firebase dulu di Pengaturan.', 'error');
+          return false;
+        }
+        setCloudStatus('syncing');
+        try {
+          const res = await fetch(endpoint, { method: 'GET' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            items = data.filter(Boolean);
+            safeSet(localStorage, STORAGE_KEY_ITEMS, JSON.stringify(items));
+            renderAll();
+            setCloudStatus('ok');
+            if (!silent) showToast(`${items.length} video ditarik dari cloud!`, 'success');
+            return true;
+          } else if (data && typeof data === 'object') {
+            items = Object.values(data).filter(Boolean);
+            safeSet(localStorage, STORAGE_KEY_ITEMS, JSON.stringify(items));
+            renderAll();
+            setCloudStatus('ok');
+            if (!silent) showToast(`${items.length} video ditarik dari cloud!`, 'success');
+            return true;
+          } else {
+            setCloudStatus('ok');
+            if (!silent) showToast('Cloud masih kosong. Klik "Kirim ke Cloud" dari laptop.', 'info');
+            return true;
+          }
+        } catch (err) {
+          setCloudStatus('err');
+          if (!silent) showToast('Gagal menarik dari Firebase. Cek URL & aturan database.', 'error');
+          return false;
+        }
+      }
+
+      function saveItems(skipCloud = false) {
         safeSet(localStorage, STORAGE_KEY_ITEMS, JSON.stringify(items));
+        if (!skipCloud && getCloudEndpoint()) {
+          clearTimeout(pushTimer);
+          pushTimer = setTimeout(() => { pushToCloud(true); }, 350);
+        }
       }
 
       // Extract YouTube ID from various URL formats or bare ID
@@ -768,6 +905,11 @@
         document.getElementById('appShell').classList.toggle('hidden', !val);
         if (val) {
           renderAll();
+          if (getCloudEndpoint()) {
+            pullFromCloud(true);
+          } else {
+            setCloudStatus('off');
+          }
         }
       }
 
@@ -1113,6 +1255,8 @@
         document.getElementById('setAccountNote').value = config.accountNote || '';
         document.getElementById('setUserId').value = config.userId || '';
         document.getElementById('setPassword').value = '';
+        document.getElementById('setFirebaseUrl').value = config.firebaseUrl || '';
+        setCloudStatus(getCloudEndpoint() ? 'ok' : 'off');
         openModal('settingsModal');
       }
 
@@ -1297,10 +1441,45 @@
         if (newPwd) {
           config.passwordHash = simpleHash(newPwd);
         }
+        const newFbUrl = normalizeFirebaseUrl(document.getElementById('setFirebaseUrl').value);
+        config.firebaseUrl = newFbUrl;
         saveConfig();
         applyBranding();
         closeModal('settingsModal');
-        showToast('Pengaturan berhasil disimpan.', 'success');
+        if (newFbUrl) {
+          setCloudStatus('syncing');
+          showToast('Pengaturan disimpan. Menyinkron ke cloud...', 'info');
+          pullFromCloud(false);
+        } else {
+          setCloudStatus('off');
+          showToast('Pengaturan berhasil disimpan.', 'success');
+        }
+      });
+
+      document.getElementById('cloudStatusBtn').addEventListener('click', () => {
+        if (getCloudEndpoint()) {
+          pullFromCloud(false);
+        } else {
+          openSettingsModal();
+        }
+      });
+
+      document.getElementById('pushCloudBtn').addEventListener('click', () => {
+        const tempUrl = normalizeFirebaseUrl(document.getElementById('setFirebaseUrl').value);
+        if (tempUrl) {
+          config.firebaseUrl = tempUrl;
+          saveConfig();
+        }
+        pushToCloud(false);
+      });
+
+      document.getElementById('pullCloudBtn').addEventListener('click', () => {
+        const tempUrl = normalizeFirebaseUrl(document.getElementById('setFirebaseUrl').value);
+        if (tempUrl) {
+          config.firebaseUrl = tempUrl;
+          saveConfig();
+        }
+        pullFromCloud(false);
       });
 
       document.getElementById('exportJsonBtn').addEventListener('click', () => {
